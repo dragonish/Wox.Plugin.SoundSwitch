@@ -235,15 +235,16 @@ class PluginTestCase(unittest.TestCase):
         plugin.poll_interval_seconds = 0.05
         return plugin, api
 
-    def run_query(self, plugin: SoundSwitchPlugin, search: str, command: str = "") -> Any:
+    def run_query(self, plugin: SoundSwitchPlugin, search: str, command: str = "", trigger_keyword: str = "ss") -> Any:
         """Run a plugin query synchronously."""
+        raw_query = " ".join(part for part in (trigger_keyword, command, search) if part)
         query = Query(
             id="test",
             type=QueryType.INPUT,
             env=QueryEnv(),
-            raw_query=f"ss {command} {search}".strip(),
+            raw_query=raw_query,
             selection=Selection(),
-            trigger_keyword="ss",
+            trigger_keyword=trigger_keyword,
             command=command,
             search=search,
         )
@@ -367,6 +368,53 @@ class TestQueries(PluginTestCase):
         plugin, _ = self.make_plugin()
         response = self.run_query(plugin, "", command="help")
         self.assertTrue(any(result.title == "ss playback" for result in response.results))
+
+    def test_help_rows_follow_custom_trigger_keyword(self) -> None:
+        plugin, api = self.make_plugin()
+        response = self.run_query(plugin, "", command="help", trigger_keyword="sound")
+        titles = [result.title for result in response.results]
+        self.assertIn("sound", titles)
+        self.assertIn("sound playback", titles)
+        self.assertIn("sound <keyword>", titles)
+        self.assertNotIn("ss playback", titles)
+        playback_row = next(result for result in response.results if result.title == "sound playback")
+        self.run_action(playback_row)
+        self.assertEqual(api.changed_queries[-1], "sound playback")
+        keyword_row = next(result for result in response.results if result.title == "sound <keyword>")
+        self.run_action(keyword_row)
+        self.assertEqual(api.changed_queries[-1], "sound")
+
+        plugin_zh, _ = self.make_plugin("zh_CN")
+        response = self.run_query(plugin_zh, "", command="help", trigger_keyword="sound")
+        self.assertIn("sound 关键词", [result.title for result in response.results])
+
+    def test_custom_trigger_keyword_in_action_queries(self) -> None:
+        # Error "View usage" action uses the actual trigger keyword.
+        plugin, api = self.make_plugin()
+        plugin.command_override = None
+        with mock.patch("src.main.find_cli", return_value=None):
+            response = self.run_query(plugin, "", trigger_keyword="sound")
+        self.run_action(response.results[0])
+        self.assertEqual(api.changed_queries[-1], "sound help")
+
+        # No-results "View all" action uses the actual trigger keyword.
+        plugin, api = self.make_plugin()
+        response = self.run_query(plugin, "nonexistent device", trigger_keyword="sound")
+        self.assertEqual(response.results[0].title, "No matching results")
+        self.run_action(response.results[0])
+        self.assertEqual(api.changed_queries[-1], "sound")
+
+        # Empty profiles "View all" action uses the actual trigger keyword.
+        plugin, api = self.make_plugin()
+        response = self.run_query(plugin, "", command="profile", trigger_keyword="sound")
+        self.assertEqual(response.results[0].title, "No SoundSwitch profiles")
+        self.run_action(response.results[0])
+        self.assertEqual(api.changed_queries[-1], "sound")
+
+    def test_empty_trigger_keyword_falls_back_to_default(self) -> None:
+        plugin, _ = self.make_plugin()
+        response = self.run_query(plugin, "", command="help", trigger_keyword="")
+        self.assertIn("ss playback", [result.title for result in response.results])
 
     def test_profile_command_without_profiles(self) -> None:
         plugin, _ = self.make_plugin()

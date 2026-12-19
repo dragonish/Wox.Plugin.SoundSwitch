@@ -56,6 +56,8 @@ from wox_plugin import (
 )
 
 PLUGIN_ICON = "images/app.png"
+# Default trigger keyword from plugin.json; used only when the query carries no trigger keyword.
+DEFAULT_TRIGGER_KEYWORD = "ss"
 CLI_NAME = "SoundSwitch.CLI.exe"
 # Timeout for a single CLI call. Wox's Python host is shared by all plugins, so waits must be bounded.
 CLI_TIMEOUT_SECONDS = 4.0
@@ -800,26 +802,27 @@ class SoundSwitchPlugin(Plugin):
     async def query(self, ctx: Context, query: Query) -> QueryResponse:
         """Query entry point: assemble rows by mode and turn any failure into an error row."""
         mode, argument = parse_query(query.command, query.search)
+        trigger = (query.trigger_keyword or "").strip() or DEFAULT_TRIGGER_KEYWORD
         try:
             t = await self._messages(ctx)
             if mode == "help":
-                results = self._help_results(t)
+                results = self._help_results(t, trigger)
             elif mode == "settings":
                 await self._command(ctx)
                 results = [self._settings_result(t, score=1000)]
             else:
                 snapshot = await self._snapshot(ctx)
-                results = self._results(t, snapshot, mode, argument)
+                results = self._results(t, snapshot, mode, argument, trigger)
         except SoundSwitchError as exc:
             t = await self._messages(ctx)
-            results = self._error_results(t, exc)
+            results = self._error_results(t, exc, trigger)
         except Exception as exc:  # noqa: BLE001 - never leave the user with an empty list
             await self.api.log(ctx, LogLevel.ERROR, f"soundswitch plugin query failed: {exc!r}")
             t = await self._messages(ctx)
-            results = self._error_results(t, SoundSwitchError("error_internal", error=str(exc)))
+            results = self._error_results(t, SoundSwitchError("error_internal", error=str(exc)), trigger)
         return QueryResponse(results=results)
 
-    def _error_results(self, t: Messages, error: SoundSwitchError) -> list[Result]:
+    def _error_results(self, t: Messages, error: SoundSwitchError, trigger: str) -> list[Result]:
         """Turn an error into one result row with actionable guidance."""
         message = t(error.key, **error.params)
         if error.key in ("error_cli_not_found", "error_configured_path_missing"):
@@ -839,20 +842,20 @@ class SoundSwitchPlugin(Plugin):
                 preview=markdown_preview(
                     f"**{md_escape(title)}**\n\n{md_escape(subtitle)}\n\n" + t("error_preview_raw_message", message=md_escape(message))
                 ),
-                actions=[self._change_query_action(t("action_view_usage"), "ss help")],
+                actions=[self._change_query_action(t("action_view_usage"), f"{trigger} help")],
             )
         ]
 
-    def _help_results(self, t: Messages) -> list[Result]:
+    def _help_results(self, t: Messages, trigger: str) -> list[Result]:
         """Usage rows; pressing Enter on a row jumps to the corresponding query."""
         rows = (
-            ("ss", t("help_ss"), "ss"),
-            ("ss playback", t("help_playback"), "ss playback"),
-            ("ss recording", t("help_recording"), "ss recording"),
-            ("ss mute", t("help_mute"), "ss mute"),
-            ("ss profile", t("help_profile"), "ss profile"),
-            ("ss settings", t("help_settings"), "ss settings"),
-            (t("help_keyword_title"), t("help_keyword"), "ss"),
+            (trigger, t("help_ss"), trigger),
+            (f"{trigger} playback", t("help_playback"), f"{trigger} playback"),
+            (f"{trigger} recording", t("help_recording"), f"{trigger} recording"),
+            (f"{trigger} mute", t("help_mute"), f"{trigger} mute"),
+            (f"{trigger} profile", t("help_profile"), f"{trigger} profile"),
+            (f"{trigger} settings", t("help_settings"), f"{trigger} settings"),
+            (t("help_keyword_title", trigger=trigger), t("help_keyword"), trigger),
         )
         results: list[Result] = []
         for index, (command, description, example) in enumerate(rows):
@@ -983,7 +986,7 @@ class SoundSwitchPlugin(Plugin):
             actions=[self._profile_action(t, name), self._copy_action(t("action_copy_profile_name"), name)],
         )
 
-    def _results(self, t: Messages, snapshot: Snapshot, mode: str, argument: str) -> list[Result]:
+    def _results(self, t: Messages, snapshot: Snapshot, mode: str, argument: str, trigger: str) -> list[Result]:
         """Assemble result rows by mode, then filter by a case-insensitive substring."""
         results: list[Result] = []
         score = 1000
@@ -1021,7 +1024,7 @@ class SoundSwitchPlugin(Plugin):
                         score=score,
                         group=t("group_profiles"),
                         group_score=200,
-                        actions=[self._change_query_action(t("action_view_all"), "ss")],
+                        actions=[self._change_query_action(t("action_view_all"), trigger)],
                     )
                 )
         if mode == "all":
@@ -1037,7 +1040,7 @@ class SoundSwitchPlugin(Plugin):
                         sub_title=t("no_results_subtitle", query=argument.strip()),
                         icon=icon(),
                         score=1000,
-                        actions=[self._change_query_action(t("action_view_all"), "ss")],
+                        actions=[self._change_query_action(t("action_view_all"), trigger)],
                     )
                 ]
         return results
