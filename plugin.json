@@ -1,20 +1,18 @@
 {
-    "Id": "{{.Id}}",
+    "Id": "deee78c7-082a-4538-b547-797feaa27060",
     "TriggerKeywords": [
-        "{{.TriggerKeyword}}"
+        "ss"
     ],
-    "Name": "{{.Name}}",
-    "Description": "{{.Description}}",
-    "Author": "{{.Author}}",
+    "Name": "SoundSwitch",
+    "Description": "Switch the playback and recording devices for SoundSwitch in Wox, toggle microphone mute, and trigger SoundSwitch configurations.",
+    "Author": "dragonish",
     "Version": "0.0.1",
     "MinWoxVersion": "2.0.0",
     "Runtime": "python",
-    "Website": "{{.Website}}",
+    "Website": "https://github.com/dragonish/Wox.Plugin.SoundSwitch",
     "Entry": "main.py",
     "Icon": "relative:images/app.svg",
     "SupportedOS": [
-        "Windows",
-        "Linux",
-        "Darwin"
+        "Windows"
     ]
 }
