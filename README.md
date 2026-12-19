@@ -1,6 +1,6 @@
 # SoundSwitch
 
-A Wox plugin for controlling [SoundSwitch](https://soundswitch.aaflalo.me/) on Windows. Switch playback and recording devices, toggle microphone mute, trigger SoundSwitch profiles, and open SoundSwitch settings directly from Wox.
+A [Wox](https://www.woxlauncher.com/) plugin for controlling [SoundSwitch](https://soundswitch.aaflalo.me/) on Windows. Switch playback and recording devices, toggle microphone mute, trigger SoundSwitch profiles, and open SoundSwitch settings directly from Wox.
 
 The plugin uses SoundSwitch's official command-line program, `SoundSwitch.CLI.exe`, to read device state and perform actions. SoundSwitch must be installed and running in the system tray.
 
