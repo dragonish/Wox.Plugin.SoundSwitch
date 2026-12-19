@@ -6,7 +6,7 @@
     "Name": "SoundSwitch",
     "Description": "i18n:plugin_description",
     "Author": "dragonish",
-    "Version": "0.0.1",
+    "Version": "1.0.0",
     "MinWoxVersion": "2.0.4",
     "Runtime": "python",
     "Website": "https://github.com/dragonish/Wox.Plugin.SoundSwitch",
