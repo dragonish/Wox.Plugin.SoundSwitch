@@ -3,7 +3,7 @@ name = "wox-plugin-template-python"
 version = "0.0.1"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["wox-plugin==0.0.106"]
+dependencies = ["wox-plugin==0.0.111"]
 
 [project.optional-dependencies]
 dev = ["ruff", "mypy"]
