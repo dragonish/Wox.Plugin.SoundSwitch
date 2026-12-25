@@ -1,12 +1,12 @@
 # Wox Plugin JSON Schema Specification
 
-This document defines the schema for `plugin.json`, the manifest file required for SDK plugins (Node.js/Python).
+This document defines the schema for `plugin.json`, the manifest file required for packaged SDK plugins (WASM/Node.js/Python).
 
 ## File Structure
 
 The `plugin.json` file must be a valid JSON object located in the root of your plugin directory.
 
-> **Note**: Single-file SDK plugins do **not** use `plugin.json`. They embed a JSON metadata block inside the file header comments and must set `MinWoxVersion` to `"2.4.2"`.
+> **Note**: Single-file SDK plugins do **not** use `plugin.json`. They embed a JSON metadata block inside the file header comments and require `MinWoxVersion` >= `"2.4.2"` (raise it if the plugin uses newer APIs).
 
 ## Fields Specification
 
@@ -20,10 +20,10 @@ The `plugin.json` file must be a valid JSON object located in the root of your p
 | `Author`          | `string`   | Name of the author.                                                                                | `"Wox-Launcher"`                           |
 | `Website`         | `string`   | URL to the plugin's website or repository.                                                         | `"http://www.github.com/Wox-launcher/Wox"` |
 | `Version`         | `string`   | Semantic version string.                                                                           | `"1.0.0"`                                  |
-| `MinWoxVersion`   | `string`   | Minimum Wox version required (SemVer). Single-file SDK plugins must use `"2.4.2"`.                  | `"2.0.0"` / `"2.4.2"`                      |
+| `MinWoxVersion`   | `string`   | Minimum Wox version required (SemVer). Floors: single-file SDK >= `"2.4.2"`, WASM >= `"2.5.2"` (raise for newer APIs). | `"2.5.2"` / `"2.4.2"`                      |
 | `Runtime`         | `string`   | Runtime environment. Enum: `WASM` (default recommended), `NODEJS`, `PYTHON`. Wox requires Python 3.10+ or Node.js 20+ for non-WASM runtimes. | `"WASM"`                                 |
 | `Entry`           | `string`   | Main entry file path relative to plugin root.                                                      | `"plugin.wasm"`, `"main.py"`, or `"dist/index.js"` |
-| `Icon`            | `Icon`     | Plugin logo. See [Icon Formats](#icon-formats) below.                                              | `"emoji:🧮"`                               |
+| `Icon`            | `Icon`     | Plugin logo. See [Icon Formats](#icon-formats) below.                                              | `"relative:images/app.svg"`                               |
 | `TriggerKeywords` | `string[]` | Array of keywords to trigger the plugin. Use `"*"` for global triggers (careful!). Can't be empty. | `["calc", "math"]`                         |
 | `SupportedOS`     | `string[]` | Array of supported operating systems. Enum: `Windows`, `Linux`, `Darwin`. Can't be empty.          | `["Windows", "Darwin"]`                    |
 
@@ -33,6 +33,7 @@ The `plugin.json` file must be a valid JSON object located in the root of your p
 | -------------------- | ---------------------- | ---------------------------------------------------------------------------------------------- |
 | `I18n`               | `map[lang][key]string` | Inline translations (Recommended). e.g., `{"en_US": {"key": "val"}}`                           |
 | `Widgets`            | `WidgetDeclaration[]`  | Homepage cards provided by the plugin. See [Homepage widgets](homepage_widgets.md) for declarations and snapshot handlers. |
+| `TriggerQueryHints`  | `map[string]QueryHint` | Per-trigger `QueryHint` templates for triggers that take inline arguments without a separate `Command`. See [QueryHint](query_hint.md). |
 | `Commands`           | `Command[]`            | List of specific commands provided by the plugin.                                              |
 | `Features`           | `Feature[]`            | List of advanced features enabled for the plugin.                                              |
 | `SettingDefinitions` | `Setting[]`            | Definition of user-configurable settings. See [SettingDefinitions](#settingdefinitions) below. |
@@ -40,6 +41,8 @@ The `plugin.json` file must be a valid JSON object located in the root of your p
 | `Permissions`        | `MetadataPermissions`  | WASM sandbox allowlist: `{"Network": ["api.example.com"], "Capabilities": ["open_url", "clipboard_write"]}`. |
 | `Lifecycle`          | `LifecycleConfig`      | Process lifecycle policy: `Mode` (`"on_demand"`, `"scheduled"`, `"background"`), plus `IntervalSeconds` (`>= 1`), `Handler`, `Description` for `scheduled`. |
 | `PluginTools`        | `PluginTool[]`         | Static tool definitions for WASM/manifest-declared tools handled by `on_manifest_tool`. |
+| `ResultActions`      | `ResultAction[]`       | Static cross-plugin result actions for WASM/manifest-declared plugins handled by `on_manifest_result_action` / `on_manifest_result_form_action`. |
+| `Glances`            | `GlanceDeclaration[]`  | Global Glance declarations handled by `glance` / `on_glance_action` (WASM only). |
 
 ### QueryRequirements
 
@@ -401,7 +404,7 @@ The `Icon` string uses a `prefix:data` format. Supported prefixes:
 | Prefix      | Description                                  | Example                               |
 | ----------- | -------------------------------------------- | ------------------------------------- |
 | `emoji:`    | Use a unicode emoji.                         | `"emoji:🚀"`                          |
-| `relative:` | Path relative to the plugin directory.       | `"relative:assets/icon.png"`          |
+| `relative:` | Path relative to the plugin directory.       | `"relative:images/app.svg"`          |
 | `absolute:` | Absolute file path.                          | `"absolute:/usr/local/bin/python"`    |
 | `fileicon:` | Use the system icon for a specific file/app. | `"fileicon:/Applications/Safari.app"` |
 | `base64:`   | Base64 encoded image data (PNG), use data URI format. | `"base64:data:image/png;base64,iVBORw0KGgoAAAANSUhEUg..."`  |
@@ -409,7 +412,7 @@ The `Icon` string uses a `prefix:data` format. Supported prefixes:
 | `url:`      | Remote image URL.                            | `"url:https://example.com/icon.png"`  |
 | `lottie:`   | Lottie animation JSON.                       | `"lottie:{...}"`                      |
 
-Plugin metadata and result-row `Icon` values may use any of these formats. Action Panel leading icons should be `svg:` markup that paints with `var(--wox-theme-icon-color)`. See `references/icons.md`.
+For a new [plugin logo](plugin_logo_design.md), default to `relative:images/app.svg` in packages or inline `svg:` in single-file headers. Other supported formats remain available for content and existing artwork. Give `ResultActions[].Icon` a [monochrome verb](icons.md#use-the-assets-offline) with `ImageType: "svg"` and raw SVG markup in `ImageData`. Keep the consumer logo in the metadata so Wox can show it on the right.
 
 ## Features Specification
 
@@ -470,36 +473,11 @@ Instead, restorability is declared **per result**:
 - Implement the optional plugin method `restoreQueryResult(ctx, request)` (Node.js), `restore_query_result(self, ctx, request)` (Python), or `WoxPlugin::restore_query_result` (Rust WASM).
 - Wox caches the result's offline snapshot (`Title`, `SubTitle`, `Icon`, `Tails`, `Actions`, and `Restore.Data`) for Homepage, Result Hotkeys, and Result Aliases without waking sleeping processes or pinning plugins. Setting `Restore.Dynamic: true` refreshes the snapshot asynchronously when Homepage or a matching Alias opens, showing an `Expired` badge only if refresh fails, times out, Wox is offline, or the plugin is stopped/suspended.
 
-#### Legacy `mru` Feature (Deprecated)
-
-Kept only for backward compatibility with older published plugins that declare `Features: [{ "Name": "mru" }]` and register `OnMRURestore` / `on_mru_restore`. Do not use `Features: "mru"` in new plugins.
-
-### 6. Grid Layout (Deprecated)
-
-Displays results in a grid instead of a list.
-
-Prefer returning `QueryResponse.Layout.GridLayout` from the SDK query method.
-The metadata feature is deprecated because it can only express static plugin or
-command defaults, while QueryResponse can choose the layout for each query.
-
-```json
-{
-  "Name": "gridLayout",
-  "Params": {
-    "Columns": 4,
-    "ShowTitle": true,
-    "ItemPadding": 10,
-    "ItemMargin": 5,
-    "Commands": [] // Empty = apply to all, or list specific trigger keywords
-  }
-}
-```
-
-### 7. Other Features
+### 6. Other Features
 
 - `deepLink`: Handle custom URI schemes (e.g., `wox://plugin/myplugin?arg=value`).
 - `ignoreAutoScore`: Disable Wox's default frequency-based learning for this plugin.
-- `resultPreviewWidthRatio` (deprecated): Customize the split ratio between result list and preview panel (0.0 - 1.0). Prefer `QueryResponse.Layout.ResultPreviewWidthRatio` so the ratio can change per query.
+- Layout overrides (grid layout and preview width ratio): return `QueryResponse.Layout.GridLayout` and `QueryResponse.Layout.ResultPreviewWidthRatio` from `query()`.
 
 ## Complete Example
 
@@ -511,7 +489,7 @@ command defaults, while QueryResponse can choose the layout for each query.
   "MinWoxVersion": "2.0.0",
   "Runtime": "NODEJS",
   "Entry": "dist/index.js",
-  "Icon": "emoji:🔍",
+  "Icon": "relative:images/app.svg",
   "TriggerKeywords": ["ss", "search"],
   "SupportedOS": ["Windows", "Darwin"],
   "Features": [{ "Name": "querySelection" }, { "Name": "debounce", "Params": { "IntervalMs": 200 } }]
@@ -520,7 +498,7 @@ command defaults, while QueryResponse can choose the layout for each query.
 
 ## Structured query arguments and blocks
 
-See [QueryHint](../SKILL.md#queryhint) for `Commands[].Aliases`, suffix
+See [QueryHint](query_hint.md) for `Commands[].Aliases`, suffix
 templates in `Commands[].QueryHint`, complete `ChangeQuery` instances, and
 SDK usage. `QueryHint` remains optional for `input` queries; do not
 embed markup in `QueryText` or infer argument boundaries from pasted text.
