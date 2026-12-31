@@ -2,6 +2,8 @@
 
 Wox requires **Node.js 20 or later**.
 
+For [unified refresh](homepage_widgets.md#unified-refresh), use `Plugin & RefreshProvider` with an async `refresh(ctx, option)` method. Keep the existing plugin interface for legacy handlers.
+
 ## Installation
 
 `pnpm add @wox-launcher/wox-plugin`
@@ -19,9 +21,20 @@ interface Plugin {
 
 Return `QueryResponse` when `plugin.json` declares `MinWoxVersion` >= `2.0.4`.
 Use `QueryResponse.Layout.ResultPreviewWidthRatio` and
-`QueryResponse.Layout.GridLayout` for query-scoped layout. The older
-`resultPreviewWidthRatio` and `gridLayout` metadata features are deprecated
-because they can only describe static plugin or command defaults.
+`QueryResponse.Layout.GridLayout` for query-scoped layout.
+
+### Empty results
+
+For an empty single-plugin query, return a passive empty state when a brief explanation helps. Omit it for the default no-match message. The title is required and the secondary hint is optional. Both support plugin-local translations.
+
+```typescript
+import type { QueryResponse } from "@wox-launcher/wox-plugin"
+
+const response: QueryResponse = {
+  Results: [],
+  EmptyState: { Title: "i18n:no_bookmarks", SubTitle: "i18n:add_bookmark_hint" }
+}
+```
 
 ### PluginInitParams
 
@@ -55,7 +68,7 @@ Return refinements on `QueryResponse.Refinements`. Read selected values from `qu
 interface QueryRefinement {
   Id: string;
   Title: string;
-  Type: "singleSelect" | "multiSelect" | "toggle" | "sort"; // "sort" is deprecated. Use "singleSelect".
+  Type: "singleSelect" | "multiSelect" | "toggle";
   Options: QueryRefinementOption[];
   DefaultValue?: string[];
   Hotkey: string; // e.g. cmd+shift+t on macOS, ctrl+shift+t on Windows/Linux
@@ -86,6 +99,7 @@ interface Result {
 interface ResultAction {
   Id?: string; // Omit for a host-generated unique ID, or assign a unique ID per action and query.
   Name: string;
+  Icon?: WoxImage;
   IsDefault?: boolean;
   Hotkey?: string;
   Action: (ctx: Context, actionContext: ActionContext) => Promise<void>;
@@ -104,7 +118,7 @@ interface WoxImage {
 }
 ```
 
-Action icons should be `{ ImageType: "svg", ImageData: "<svg ... var(--wox-theme-icon-color) ...>" }`, not emoji. See `references/icons.md`.
+Generate the [bundled verbs](icons.md#use-the-assets-offline) for these examples with `python3 scripts/search_iconify.py action copy --format ts` and put the constants in `icons.ts`. For a single-file plugin use `--format js` and inline the constants. Use the same SVGs for native and cross-plugin actions.
 
 ## Public API Methods
 
@@ -116,7 +130,7 @@ The `ctx` object is required for all API calls.
 - `HideApp(ctx)`: Hide the Wox window.
 - `ShowApp(ctx)`: Show the Wox window.
 - Use `PushAttention(ctx, request)` for persistent notifications. When the source confirms a read, call `MarkAttentionRead(ctx, option)` with the same plugin-scoped `key`. Missing and already read items return `success = true`.
-- `ShowToastMsg(ctx, option)`: Show an independent global Toast; no plugin query context is required. Legacy `Notify(ctx, message)` is deprecated and also shows a Toast.
+- `ShowToastMsg(ctx, option)`: Show an independent global Toast; no plugin query context is required.
 - `ShowToolbarMsg(ctx, msg)`: Show status in the active plugin context with no automatic timeout. Call `ClearToolbarMsg(ctx, id)` when it is no longer needed, or Wox clears it when the plugin context is left. Updating a message does not close it. For a selected global result, publish from `OnEnterPluginQuery` using its context. See the skill's Toolbar status section.
 - `Log(ctx, level, msg)`: Write to plugin logs. Levels: `"Info"`, `"Error"`, `"Debug"`, `"Warning"`.
 - `Copy(ctx, params: CopyParams)`: Copy text or image to clipboard.
@@ -149,7 +163,6 @@ Prefer these APIs for user settings. A normal write syncs across machines throug
 - `OnSettingChanged(ctx, callback)`: Subscribe to setting changes.
 - `OnGetDynamicSetting(ctx, callback)`: Provide runtime-generated setting definitions for `dynamic` settings.
 - `restoreQueryResult(ctx, request)` *(optional method on `Plugin`)*: Reconstruct a restorable result outside its original query (`request` contains `IdentityKey`, `Data`, `Title`, `SubTitle`, `Icon`, `Env`). Return `null` when the item permanently no longer exists so Wox removes it from Homepage, or throw an error on transient failure so Wox preserves the offline snapshot.
-- `OnMRURestore(ctx, callback)` *(deprecated)*: Legacy init callback kept only for older plugins. New plugins set `Result.Restore` and implement `restoreQueryResult`.
 
 ### UI Updates
 
@@ -179,12 +192,14 @@ In a separate consumer plugin, call `await registerLinkAction(ctx, params.API)` 
 
 ```typescript
 import type { Context, PublicAPI } from "@wox-launcher/wox-plugin"
+import { ACTION_COPY_SVG } from "./icons"
 
 export async function registerLinkAction(ctx: Context, api: PublicAPI) {
   const result = await api.RegisterResultAction(ctx, {
     Action: {
       Id: "copy_link_with_title",
       Name: "i18n:copy_link_with_title",
+      Icon: { ImageType: "svg", ImageData: ACTION_COPY_SVG },
       Matcher: { Types: ["url"], URLSchemes: ["https"] }
     },
     Handler: async (actionCtx, { Payload, Source }) => {
@@ -277,6 +292,7 @@ Metadata example:
 
 ```typescript
 import { Plugin, Query, Result, WoxImage } from "@wox-launcher/wox-plugin";
+import { ACTION_COPY_SVG } from "./icons";
 
 class MyPlugin implements Plugin {
   private api: any;
@@ -292,7 +308,7 @@ class MyPlugin implements Plugin {
       Title: id,
       IdentityKey: id,
       Restore: { Data: { id } },
-      Actions: [{ Name: "Open", Action: async () => {} }],
+      Actions: [{ Name: "Copy", Icon: { ImageType: "svg", ImageData: ACTION_COPY_SVG }, Action: async () => {} }],
     };
   }
 
@@ -307,7 +323,7 @@ class MyPlugin implements Plugin {
         IdentityKey: `greet:${query.Search}`,
         Icon: { ImageType: "emoji", ImageData: "👋" },
         Restore: { Data: { id: query.Search } },
-        Actions: [{ Name: "Copy", Action: async () => {} }],
+        Actions: [{ Name: "Copy", Icon: { ImageType: "svg", ImageData: ACTION_COPY_SVG }, Action: async () => {} }],
       },
     ];
   }
@@ -343,7 +359,7 @@ For dynamic updates to an existing inline HTML page, prefer script-mode updates 
 
 ## Structured query arguments and blocks
 
-See [QueryHint](../SKILL.md#queryhint) for `Commands[].Aliases`, suffix
+See [QueryHint](query_hint.md) for `Commands[].Aliases`, suffix
 templates in `Commands[].QueryHint`, complete `ChangeQuery` instances, and
 SDK usage. `QueryHint` remains optional for `input` queries; do not
 embed markup in `QueryText` or infer argument boundaries from pasted text.
